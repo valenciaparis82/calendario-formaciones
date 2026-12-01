@@ -31,6 +31,13 @@ export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, index) => shiftDate(monday, index))
 }
 
+// Solo para el orden visual en móvil; las fechas de la semana no cambian.
+export function mobileWeekDays(monday: string, today: string): string[] {
+  const days = weekDays(monday)
+  const index = days.indexOf(today)
+  return index < 0 ? days : [...days.slice(index), ...days.slice(0, index)]
+}
+
 const fullDay = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'UTC',
   weekday: 'long',

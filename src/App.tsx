@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight,
   Clock3, ExternalLink, LockKeyhole, LogOut, Plus, Repeat2, ShieldCheck, Sparkles, Trash2, X,
 } from 'lucide-react'
 import { type Activity, type ActivityColor, type ActivityInput, COLORS, validateActivity } from './lib/activities'
 import { activitiesRepository, errorMessage, isConfigured, supabase } from './lib/data'
-import { dayAndMonth, dayName, displayTime, mondayOf, readableDate, shiftDate, todayInMadrid, weekDays, weekLabel } from './lib/dates'
+import { dayAndMonth, dayName, displayTime, mobileWeekDays, mondayOf, readableDate, shiftDate, todayInMadrid, weekDays, weekLabel } from './lib/dates'
 
 const isAdminRoute = /^\/admin\/?$/.test(window.location.pathname)
 
@@ -35,8 +35,9 @@ function ActivityCard({ activity, onEdit, onDelete }: {
   )
 }
 
-function Calendar({ monday, activities, loading, error, admin, onEdit, onDelete, onAdd }: {
+function Calendar({ monday, today, activities, loading, error, admin, onEdit, onDelete, onAdd }: {
   monday: string
+  today: string
   activities: Activity[]
   loading: boolean
   error: string | null
@@ -45,8 +46,8 @@ function Calendar({ monday, activities, loading, error, admin, onEdit, onDelete,
   onDelete: (activity: Activity) => void
   onAdd: (date: string) => void
 }) {
-  const today = todayInMadrid()
   const days = weekDays(monday)
+  const mobileDays = mobileWeekDays(monday, today)
   return (
     <section className="calendar-section" aria-label="Calendario semanal">
       <div className="section-heading">
@@ -62,7 +63,8 @@ function Calendar({ monday, activities, loading, error, admin, onEdit, onDelete,
         {days.map((date, index) => {
           const dayActivities = activities.filter((item) => item.activity_date === date)
           return (
-            <div key={date} className={`day-column ${date === today ? 'is-today' : ''}`}>
+            <div key={date} className={`day-column ${date === today ? 'is-today' : ''}`}
+              style={{ '--mobile-order': mobileDays.indexOf(date) } as CSSProperties}>
               <div className="day-heading">
                 <span className="day-index">0{index + 1} / 07</span>
                 <div className="day-title-row">
@@ -125,12 +127,12 @@ function emptyInput(date: string): ActivityInput {
 
 function activityFields(item: ActivityInput): ActivityInput {
   return {
-    activity_date: item.activity_date, start_time: item.start_time, end_time: item.end_time,
+    activity_date: item.activity_date, start_time: displayTime(item.start_time), end_time: displayTime(item.end_time),
     title: item.title, description: item.description, link: item.link, color: item.color,
   }
 }
 
-function ActivityForm({ date, editing, onClose, onSaved }: {
+export function ActivityForm({ date, editing, onClose, onSaved }: {
   date: string
   editing: Activity | null
   onClose: () => void
@@ -229,10 +231,10 @@ function ActivityForm({ date, editing, onClose, onSaved }: {
             <div><label htmlFor="activity-date">{scope === 'series' ? 'Fecha de inicio' : 'Fecha'} <span className="required">*</span></label><input id="activity-date" type="date" required value={input.activity_date} disabled={Boolean(editing?.series_id && scope === 'series')} onChange={(event) => update('activity_date', event.target.value)} /></div>
             <div><label htmlFor="activity-color">Color</label><select id="activity-color" value={input.color} onChange={(event) => update('color', event.target.value as ActivityColor)}>{Object.entries(COLORS).map(([key, color]) => <option key={key} value={key}>{color.name}</option>)}</select></div>
           </div>
-          {scope === 'series' && <><label htmlFor="activity-until">Fecha de fin <span className="optional">(opcional)</span></label><input id="activity-until" type="date" min={input.activity_date} value={until} onChange={(event) => setUntil(event.target.value)} /><p className="input-help">Sin fecha de fin, se repetirá hasta que elimines la serie.</p></>}
+           {scope === 'series' && <><label htmlFor="activity-until">Fecha de fin <span className="optional">(opcional)</span></label><input id="activity-until" type="date" min={input.activity_date} value={until} onChange={(event) => { setUntil(event.target.value); setError(null) }} /><p className="input-help">Sin fecha de fin, se repetirá hasta que elimines la serie.</p></>}
           <div className="form-row">
-            <div><label htmlFor="activity-start">Hora de inicio <span className="required">*</span></label><input id="activity-start" type="time" required value={displayTime(input.start_time)} onChange={(event) => update('start_time', event.target.value)} /></div>
-            <div><label htmlFor="activity-end">Hora de fin <span className="required">*</span></label><input id="activity-end" type="time" required value={displayTime(input.end_time)} onChange={(event) => update('end_time', event.target.value)} /></div>
+             <div><label htmlFor="activity-start">Hora de inicio <span className="required">*</span></label><input id="activity-start" type="time" required value={input.start_time} onChange={(event) => update('start_time', event.target.value)} /></div>
+             <div><label htmlFor="activity-end">Hora de fin <span className="required">*</span></label><input id="activity-end" type="time" required value={input.end_time} onChange={(event) => update('end_time', event.target.value)} /></div>
           </div>
           <label htmlFor="activity-description">Descripción <span className="optional">(opcional)</span></label>
           <textarea id="activity-description" rows={3} maxLength={2000} value={input.description ?? ''} onChange={(event) => update('description', event.target.value)} placeholder="Detalles para los asistentes" />
@@ -288,7 +290,8 @@ function DeleteDialog({ activity, onClose, onDeleted }: {
 }
 
 export function App() {
-  const [monday, setMonday] = useState(() => mondayOf(todayInMadrid()))
+  const [today, setToday] = useState(todayInMadrid)
+  const [monday, setMonday] = useState(() => mondayOf(today))
   const [activities, setActivities] = useState<Activity[]>([])
   const [loading, setLoading] = useState(isConfigured)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -380,6 +383,17 @@ export function App() {
     else { setAdmin(false); setForm(null) }
   }
 
+  function navigateWeek(days: number) {
+    setToday(todayInMadrid())
+    setMonday((date) => shiftDate(date, days))
+  }
+
+  function goToToday() {
+    const current = todayInMadrid()
+    setToday(current)
+    setMonday(mondayOf(current))
+  }
+
   const canEdit = isAdminRoute && admin && isConfigured
   return (
     <div className="site-shell">
@@ -425,13 +439,13 @@ export function App() {
             <div className="agenda-bar">
               <div><p className="eyebrow">EXPLORA EL CALENDARIO</p><h2>{weekLabel(monday)}</h2><p className="agenda-bar-sub">Selecciona una semana para ver sus actividades.</p></div>
               <div className="week-controls" aria-label="Navegación entre semanas">
-                <button type="button" className="nav-arrow" onClick={() => setMonday((date) => shiftDate(date, -7))} aria-label="Semana anterior"><ChevronLeft size={20} /></button>
-                <button type="button" className="today-button" onClick={() => setMonday(mondayOf(todayInMadrid()))}>Hoy</button>
-                <button type="button" className="nav-arrow" onClick={() => setMonday((date) => shiftDate(date, 7))} aria-label="Semana siguiente"><ChevronRight size={20} /></button>
+                 <button type="button" className="nav-arrow" onClick={() => navigateWeek(-7)} aria-label="Semana anterior"><ChevronLeft size={20} /></button>
+                 <button type="button" className="today-button" onClick={goToToday}>Hoy</button>
+                 <button type="button" className="nav-arrow" onClick={() => navigateWeek(7)} aria-label="Semana siguiente"><ChevronRight size={20} /></button>
               </div>
             </div>
-             <Calendar monday={monday} activities={activities} loading={loading} error={loadError} admin={canEdit} onEdit={(activity) => setForm({ date: activity.activity_date, editing: activity })} onDelete={setDeleting} onAdd={(date) => setForm({ date, editing: null })} />
-            {canEdit && <button type="button" className="button button-primary floating-add" onClick={() => setForm({ date: todayInMadrid(), editing: null })}><Plus size={18} /> Nueva actividad</button>}
+              <Calendar monday={monday} today={today} activities={activities} loading={loading} error={loadError} admin={canEdit} onEdit={(activity) => setForm({ date: activity.activity_date, editing: activity })} onDelete={setDeleting} onAdd={(date) => setForm({ date, editing: null })} />
+             {canEdit && <button type="button" className="button button-primary floating-add" onClick={() => setForm({ date: todayInMadrid(), editing: null })}><Plus size={18} /> Nueva actividad</button>}
             <div className="after-calendar"><span><span className="legend-dot" /> Horarios en Europe/Madrid</span><span>Una semana para seguir creciendo <ExternalLink size={14} /></span></div>
           </>
         )}

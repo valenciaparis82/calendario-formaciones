@@ -86,9 +86,9 @@ export function validateActivity(input: ActivityInput): string | null {
     new Date(`${input.activity_date}T12:00:00Z`).toISOString().slice(0, 10) !== input.activity_date) {
     return 'Introduce una fecha válida.'
   }
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.start_time) ||
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.end_time) ||
-    input.end_time <= input.start_time) {
+  const start = timeOfDay(input.start_time)
+  const end = timeOfDay(input.end_time)
+  if (start === null || end === null || end <= start) {
     return 'La hora de fin debe ser posterior a la de inicio.'
   }
   if (input.description && input.description.length > 2000) return 'La descripción no puede superar los 2000 caracteres.'
@@ -100,4 +100,13 @@ export function validateActivity(input: ActivityInput): string | null {
   }
   if (!(input.color in COLORS)) return 'Selecciona un color de la paleta.'
   return null
+}
+
+// PostgreSQL devuelve TIME como HH:mm:ss (a veces con fracciones); el input
+// del navegador usa HH:mm. Comparar valores numéricos evita mezclar formatos.
+function timeOfDay(value: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,6}))?)?$/.exec(value)
+  if (!match) return null
+  return ((Number(match[1]) * 60 + Number(match[2])) * 60 + Number(match[3] ?? 0)) * 1_000_000 +
+    Number((match[4] ?? '').padEnd(6, '0'))
 }
